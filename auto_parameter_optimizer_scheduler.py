@@ -79,22 +79,21 @@ def _set_last_run():
         f.write(datetime.now().isoformat())
 
 
-# Optimierer-Marken der anderen Bots (Pfade relativ zum gemeinsamen Bot-Ordner): laeuft einer, wartet die Suche
-# bis zum naechsten Tag -- nie zwei schwere Laeufe gleichzeitig auf dem MiniPC (2026-12-09).
-ANDERE_OPTIMIERER = ['mbot/artifacts/cache/.optimization_in_progress', 'stbot/data/cache/.optimization_in_progress',
-                     'zerobot/data/cache/.optimization_in_progress', 'fibot/.optimization_in_progress',
-                     'dnabot/artifacts/cache/.optimization_in_progress', 'ltbbot/data/cache/.optimization_in_progress',
-                     'jaegerbot/artifacts/db/.optimization_in_progress']
-
-
 def _anderer_optimierer_laeuft(max_alter_h=12):
+    """Laeuft gerade eine andere Optimierung auf diesem Rechner (frische Marke ".*_in_progress" in einem Bot-Ordner,
+    bis 3 Ebenen tief, auch bei neuen Bots)? -> Name des Bots, sonst None. Dann wartet die Suche bis morgen -- nie
+    zwei schwere Laeufe gleichzeitig auf dem MiniPC (2026-12-09)."""
     basis = os.path.dirname(PROJECT_ROOT)
-    for rel in ANDERE_OPTIMIERER:
-        try:
-            if time.time() - os.path.getmtime(os.path.join(basis, rel)) < max_alter_h * 3600:
-                return rel.split('/')[0]
-        except OSError:
-            pass
+    eigene = os.path.abspath(IN_PROGRESS_FILE)
+    for muster in ('*', '*/*', '*/*/*'):
+        for p in glob.glob(os.path.join(basis, muster, '.*_in_progress')):
+            if os.path.abspath(p) == eigene:
+                continue
+            try:
+                if time.time() - os.path.getmtime(p) < max_alter_h * 3600:
+                    return os.path.relpath(p, basis).split(os.sep)[0]
+            except OSError:
+                pass
     return None
 
 

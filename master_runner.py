@@ -50,25 +50,21 @@ def _speicher_abwarten(log=print, mindest_mb=1000, max_warten_s=600):
         time.sleep(10)
 
 
-# "Optimierung laeuft"-Marken aller Bots auf diesem Rechner (Pfade relativ zum gemeinsamen Bot-Ordner). Laeuft eine,
-# setzt die Zwillingsrunde aus: Optimierer und Zwillinge sollen den MiniPC nie gleichzeitig belasten. Marken aelter als
-# 12 h stammen von abgebrochenen Laeufen (z. B. OOM) und zaehlen nicht.
-OPTIMIERER_MARKEN = ['mbot/artifacts/cache/.optimization_in_progress', 'stbot/data/cache/.optimization_in_progress',
-                     'zerobot/data/cache/.optimization_in_progress', 'fibot/.optimization_in_progress',
-                     'dnabot/artifacts/cache/.optimization_in_progress', 'ltbbot/data/cache/.optimization_in_progress',
-                     'ltbbot/data/cache/.parameter_search_in_progress', 'jaegerbot/artifacts/db/.optimization_in_progress']
-
-
 def _optimierung_laeuft(max_alter_h=12):
-    """Name des Bots, dessen Optimierung gerade laeuft, sonst None."""
+    """Name des Bots, dessen Optimierung gerade laeuft, sonst None. Sucht in allen Bot-Ordnern neben diesem (bis 3
+    Ebenen tief, ohne versteckte Ordner wie .venv) nach frischen Marken ".*_in_progress" -- erkennt so auch neu
+    hinzugekommene Bots. Aelter als 12 h = Rest eines abgebrochenen Laufs (z. B. OOM), zaehlt nicht. Laeuft eine
+    Optimierung, setzt die Zwillingsrunde aus: Optimierer und Zwillinge sollen den MiniPC nie gleichzeitig belasten."""
+    import glob
+    import time as _t
     basis = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    jetzt = time.time()
-    for rel in OPTIMIERER_MARKEN:
-        try:
-            if jetzt - os.path.getmtime(os.path.join(basis, rel)) < max_alter_h * 3600:
-                return rel.split('/')[0]
-        except OSError:
-            pass
+    for muster in ('*', '*/*', '*/*/*'):
+        for p in glob.glob(os.path.join(basis, muster, '.*_in_progress')):
+            try:
+                if _t.time() - os.path.getmtime(p) < max_alter_h * 3600:
+                    return os.path.relpath(p, basis).split(os.sep)[0]
+            except OSError:
+                pass
     return None
 
 
