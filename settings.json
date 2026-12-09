@@ -296,8 +296,8 @@
         "schedule": {
             "_info": "day_of_week: 0=Montag, 6=Sonntag | hour: 0-23 (24h Format)",
             "day_of_week": 5,
-            "hour": 15,
-            "minute": 0,
+            "hour": 0,
+            "minute": 10,
             "interval": {
                 "value": 7,
                 "unit": "days"
@@ -1976,7 +1976,9 @@
         "_info": "Schritt 1 (Envelope-Parameter-Suche pro Symbol/Timeframe, optimizer.py) -- getrennt von optimization_settings oben, das nur Schritt 2 (woechentliche Portfolio-AUSWAHL aus bestehenden Configs, portfolio_optimizer.py) steuert. Ohne diesen Block liefe Schritt 1 nie automatisch und die Configs wuerden wieder einfrieren (siehe project_ltbbot_daily_live_vs_backtest_telegram, 2026-09-25).",
         "enabled": true,
         "recheck_after_days": 30,
-        "send_telegram_on_completion": true
+        "send_telegram_on_completion": true,
+        "hour": 4,
+        "_hour_info": "Ortszeit-Stunde der taeglichen Parameter-Suche (ein Paar, ~45 min). Fest statt \"24 h nach dem letzten Ende\", sonst wanderte der Start taeglich weiter. Laeuft ein anderer Optimierer, wartet sie bis morgen (2026-12-09)."
     },
     "rt_settings": {
         "_info": "Feste Werte fuer den RT-Modus (optimizer.py sucht nur Mitte/Baender/SL). position_size_pct = Marge je Position in % des freien Kapitals (auf die Baender verteilt), darunter Anhebung auf 5 USDT Notional je Band. Hebel 1: IS-Wahl der Forschung (K=10 Slots, L=1 -> IS-DD 25 %), Hebel 2-3 verdoppelte/verdreifachte den DD.",
@@ -2010,5 +2012,9 @@
         "aktiv": true,
         "zwilling": true,
         "papier_startkapital": 95
+    },
+    "live_vs_backtest_check_settings": {
+        "_info": "UTC-Stunde des taeglichen Live-vs-Backtest-Vergleichs. Je Bot eine eigene Stunde (mbot 5, dnabot 6, zerobot 7, jaegerbot-Selbstcheck 8, stbot 9, ltbbot 10, fibot 11), damit die Vergleiche nie gleichzeitig laufen (2026-12-09).",
+        "send_hour": 10
     }
 }

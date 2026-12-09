@@ -79,14 +79,48 @@ def _set_last_run():
         f.write(datetime.now().isoformat())
 
 
-def _is_due() -> bool:
+# Optimierer-Marken der anderen Bots (Pfade relativ zum gemeinsamen Bot-Ordner): laeuft einer, wartet die Suche
+# bis zum naechsten Tag -- nie zwei schwere Laeufe gleichzeitig auf dem MiniPC (2026-12-09).
+ANDERE_OPTIMIERER = ['mbot/artifacts/cache/.optimization_in_progress', 'stbot/data/cache/.optimization_in_progress',
+                     'zerobot/data/cache/.optimization_in_progress', 'fibot/.optimization_in_progress',
+                     'dnabot/artifacts/cache/.optimization_in_progress', 'ltbbot/data/cache/.optimization_in_progress',
+                     'jaegerbot/artifacts/db/.optimization_in_progress']
+
+
+def _anderer_optimierer_laeuft(max_alter_h=12):
+    basis = os.path.dirname(PROJECT_ROOT)
+    for rel in ANDERE_OPTIMIERER:
+        try:
+            if time.time() - os.path.getmtime(os.path.join(basis, rel)) < max_alter_h * 3600:
+                return rel.split('/')[0]
+        except OSError:
+            pass
+    return None
+
+
+def _is_due(hour=None) -> bool:
+    """Taeglich ein Paar. hour gesetzt (parameter_search_settings.hour, Ortszeit): nur in dieser Stunde und
+    hoechstens einmal pro Kalendertag -- sonst wanderte der Start jeden Tag um die Laufzeit (~45 min) weiter
+    und traf irgendwann die Wochen-Optimierer."""
     if os.path.exists(IN_PROGRESS_FILE):
-        _log("SKIP already_in_progress")
-        return False
+        if time.time() - os.path.getmtime(IN_PROGRESS_FILE) > 12 * 3600:
+            os.remove(IN_PROGRESS_FILE)
+            _log("STALE in_progress (>12h) entfernt")
+        else:
+            _log("SKIP already_in_progress")
+            return False
+    now = datetime.now()
     last_run = _get_last_run()
-    if last_run is None:
-        return True
-    return (datetime.now() - last_run) >= timedelta(days=1)
+    if hour is not None:
+        if now.hour != int(hour) or (last_run is not None and last_run.date() >= now.date()):
+            return False
+    elif last_run is not None and (now - last_run) < timedelta(days=1):
+        return False
+    anderer = _anderer_optimierer_laeuft()
+    if anderer:
+        _log(f"SKIP Optimierung von {anderer} laeuft -- naechster Versuch morgen")
+        return False
+    return True
 
 
 def _get_telegram_credentials():
@@ -287,7 +321,7 @@ def main():
         _log("SKIP disabled (parameter_search_settings.enabled=false)")
         return
 
-    if not args.force and not _is_due():
+    if not args.force and not _is_due(search_settings.get('hour')):
         return
 
     opt_settings = settings.get('optimization_settings', {})

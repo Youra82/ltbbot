@@ -91,8 +91,14 @@ def _set_last_run():
 
 def _is_due(schedule: dict) -> tuple[bool, str]:
     if os.path.exists(IN_PROGRESS_FILE):
-        _log("SKIP already_in_progress")
-        return False, None
+        # Laeuft laenger als 12 h = Ueberbleibsel eines abgebrochenen Laufs (OOM/Neustart, 2026-11-08 und
+        # 2026-12-05): Marke entfernen, sonst bleibt die Optimierung fuer immer gesperrt.
+        if time.time() - os.path.getmtime(IN_PROGRESS_FILE) > 12 * 3600:
+            os.remove(IN_PROGRESS_FILE)
+            _log("STALE in_progress (>12h) entfernt")
+        else:
+            _log("SKIP already_in_progress")
+            return False, None
 
     last_run = _get_last_run()
     if last_run is None:
