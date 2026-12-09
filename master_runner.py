@@ -24,6 +24,32 @@ logging.basicConfig(level=logging.INFO,
                     format='%(asctime)s - %(levelname)s - %(message)s',
                     handlers=[logging.FileHandler(log_file), logging.StreamHandler()])
 
+def _speicher_frei_mb():
+    """MemAvailable in MB (Linux); None, wenn unbekannt (dann keine Bremse)."""
+    try:
+        with open('/proc/meminfo') as f:
+            for z in f:
+                if z.startswith('MemAvailable:'):
+                    return int(z.split()[1]) // 1024
+    except Exception:
+        return None
+    return None
+
+
+def _speicher_abwarten(log=print, mindest_mb=1000, max_warten_s=600):
+    """Zwilling: nur starten, wenn genug Speicher frei ist (die Echtgeld-Spitze hat Vorrang). Wartet hoechstens
+    max_warten_s; False = weiter knapp -> diese Strategie in diesem Lauf auslassen."""
+    t0 = time.time()
+    while True:
+        frei = _speicher_frei_mb()
+        if frei is None or frei >= mindest_mb:
+            return True
+        if time.time() - t0 >= max_warten_s:
+            log(f"[ZWILLING] nur {frei} MB frei -- Strategie in diesem Lauf ausgelassen")
+            return False
+        time.sleep(10)
+
+
 def _zwilling_runde(settings, team_list, python_executable, bot_runner_script):
     """Papier-Zwilling (settings.json \"echtgeld\": {\"aktiv\": true, \"zwilling\": true}): dieselben Strategien
     noch einmal mit LTBBOT_ZWILLING=1 -- Papierkonto artifacts/papier, Tracker artifacts/tracker_zwilling, keine
@@ -53,6 +79,8 @@ def _zwilling_runde(settings, team_list, python_executable, bot_runner_script):
         if s.get('manage_only'):
             command.append('--manage-only')
         logging.info(f"[ZWILLING] {s['symbol']} ({s['timeframe']})")
+        if not _speicher_abwarten(logging.info):
+            continue
         try:
             subprocess.run(command, env={**os.environ, 'LTBBOT_ZWILLING': '1'}, timeout=300)
         except subprocess.TimeoutExpired:
