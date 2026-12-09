@@ -250,7 +250,11 @@ sich jederzeit vergleichen, was die Strategie ohne die Eigenheiten des echten Ko
 "echtgeld": {"aktiv": true, "zwilling": true, "papier_startkapital": 95}
 ```
 
-- Der `master_runner.py` startet neben der Echtgeld-Runde eine zweite Runde mit `LTBBOT_ZWILLING=1`.
+- Der Zwilling läuft **nicht** im Echtgeld-Lauf, sondern versetzt mit eigenem Cron-Eintrag:
+  `master_runner.py --zwilling` (setzt `LTBBOT_ZWILLING=1`). Die Strategien laufen nacheinander, immer nur ein
+  Prozess, damit der MiniPC zur Viertelstunden-Spitze der Echtgeld-Läufe nicht voll läuft. Auf dem
+  MiniPC ruft ein gemeinsamer Eintrag um :07/:22/:37/:52 alle Zwillinge nacheinander auf, unter der Sperre
+  `~/zwillinge.lock`.
 - Diese Runde bucht im Papierkonto `artifacts/papier/` (`konto.json` + `orders.json`, Kern `utils/papier_boerse.py`):
   - Trigger-Limit-Einstiege je Band mit angehängtem Stop-Loss (entsteht wie bei Bitget erst beim Fill als `loss_plan` über die gefüllte Menge), gebündelter TP und Market-Ausstiege
   - Spread 0,05 %, Taker 0,06 %, Maker 0,02 %, echte Funding-Sätze, Liquidation

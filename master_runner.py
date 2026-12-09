@@ -47,16 +47,43 @@ def _zwilling_runde(settings, team_list, python_executable, bot_runner_script):
                             'manage_only': True})
     except Exception as e:
         logging.error(f"[ZWILLING] Housekeeper fehlgeschlagen: {e}")
+    # NACHEINANDER (immer nur ein Prozess) -- versetzter eigener Cron, nicht zur Echtgeld-Spitze (OOM 09.12.2026)
     for s in zw_list:
         command = [python_executable, bot_runner_script, '--symbol', s['symbol'], '--timeframe', s['timeframe']]
         if s.get('manage_only'):
             command.append('--manage-only')
+        logging.info(f"[ZWILLING] {s['symbol']} ({s['timeframe']})")
         try:
-            process = subprocess.Popen(command, env={**os.environ, 'LTBBOT_ZWILLING': '1'})
-            logging.info(f"[ZWILLING] Prozess fuer {s['symbol']}_{s['timeframe']} gestartet (PID: {process.pid}).")
-            time.sleep(2)
+            subprocess.run(command, env={**os.environ, 'LTBBOT_ZWILLING': '1'}, timeout=300)
+        except subprocess.TimeoutExpired:
+            logging.error(f"[ZWILLING] {s['symbol']}_{s['timeframe']} nach 300s abgebrochen")
         except Exception as e:
-            logging.error(f"[ZWILLING] Start {s['symbol']}_{s['timeframe']} fehlgeschlagen: {e}")
+            logging.error(f"[ZWILLING] {s['symbol']}_{s['timeframe']} fehlgeschlagen: {e}")
+
+
+def zwilling_main():
+    """Nur der Papier-Zwilling ("echtgeld": {"aktiv": true, "zwilling": true}) -- eigener, versetzter Cron
+    (master_runner.py --zwilling). Dieselbe Strategieauswahl wie die Echtgeld-Runde (eine Strategie je Symbol),
+    keine Optimizer, kein Tagesabgleich, kein Schluessel."""
+    with open(os.path.join(SCRIPT_DIR, 'settings.json'), 'r') as f:
+        settings = json.load(f)
+    if not zwilling_aktiv(settings):
+        return
+    live_settings = settings.get('live_trading_settings', {})
+    strategy_list = [s for s in live_settings.get('active_strategies', []) if isinstance(s, dict) and s.get('active')]
+    if live_settings.get('use_auto_optimizer_results', False) and not strategy_list:
+        f = os.path.join(SCRIPT_DIR, 'artifacts', 'results', 'last_optimizer_run.json')
+        if os.path.exists(f):
+            strategy_list = [{'symbol': e['symbol'], 'timeframe': e['timeframe'], 'active': True}
+                             for e in json.load(open(f)).get('saved', [])]
+    team, gesehen = [], set()
+    for s in strategy_list:
+        if s.get('symbol') in gesehen:
+            continue
+        gesehen.add(s.get('symbol'))
+        team.append(s)
+    _zwilling_runde(settings, team, os.path.join(SCRIPT_DIR, '.venv', 'bin', 'python3'),
+                    os.path.join(SCRIPT_DIR, 'src', 'ltbbot', 'strategy', 'run.py'))
 
 
 def main():
@@ -267,11 +294,7 @@ def main():
 
         # Teamhistorie: welches Portfolio ab wann live lief (fuer Live-vs-Backtest-Abgleich);
         # manage_only-Positionen (nicht mehr im Team) zaehlen nicht dazu
-        if zwilling_aktiv(settings):
-            try:
-                _zwilling_runde(settings, team_list, python_executable, bot_runner_script)
-            except Exception as _ze:
-                logging.error(f"[ZWILLING] Runde fehlgeschlagen: {_ze}", exc_info=True)
+        # Papier-Zwilling: NICHT hier, sondern versetzt per eigenem Cron (master_runner.py --zwilling)
 
         try:
             if record_team(started_keys, source='master_runner'):
@@ -345,4 +368,7 @@ def main():
         logging.critical(f"Ein unerwarteter Fehler im Master Runner ist aufgetreten: {e}", exc_info=True)
 
 if __name__ == "__main__":
-    main()
+    if '--zwilling' in sys.argv:
+        zwilling_main()
+    else:
+        main()
