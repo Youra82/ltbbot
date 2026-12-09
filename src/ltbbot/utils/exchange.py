@@ -43,7 +43,7 @@ class Exchange:
         _ohlcv_opts['maxRecentDaysPerTimeframe'] = dict(_ohlcv_opts.get('maxRecentDaysPerTimeframe', {}), **_recent_days)
 
         try:
-            self.markets = self.exchange.load_markets()
+            self.markets = self._maerkte_laden()
             # Kalibriert den lokalen Uhr-Offset gegen Bitgets Serverzeit einmalig
             # beim Start -- ohne das (bzw. ohne adjustForTimeDifference oben)
             # schlagen signierte Requests bei ausreichend Zeit-Drift sporadisch mit
@@ -51,11 +51,17 @@ class Exchange:
             # 2026-09-22 in tests/test_workflow.py (mehrere Order-Platzierungen
             # scheiterten deshalb), reines Read-Only-Skript-Testing zeigte ~30s
             # Drift auf diesem Rechner.
-            self.exchange.load_time_difference()
+            if self._signiert:
+                self.exchange.load_time_difference()
             logger.info("Märkte erfolgreich geladen.")
         except Exception as e:
             logger.critical(f"Konnte Märkte nicht laden! API-Keys oder Verbindung prüfen. Fehler: {e}")
             self.markets = {}
+
+    _signiert = True        # echte Konten signieren Anfragen -> Uhr-Offset noetig
+
+    def _maerkte_laden(self):
+        return self.exchange.load_markets()
 
     # --- OHLCV Methoden ---
     def fetch_recent_ohlcv(self, symbol, timeframe, limit=1000):
@@ -784,7 +790,11 @@ class PapierExchange(Exchange):
     fetchClosedOrders / fetchOrders) -- diese drei Methoden liefern hier ebenfalls Papierdaten."""
     papier = True
 
+    _signiert = False       # nur oeffentliche Abfragen, kein Uhr-Offset noetig
+    MAERKTE_GUELTIG_S = 6 * 3600
+
     def __init__(self, ordner, start, name='Zwilling'):
+        self._maerkte_ordner = os.path.abspath(ordner)
         super().__init__({'name': name})
         from ltbbot.utils.papier_boerse import PapierBoerse
         self.boerse = PapierBoerse(ordner, start, self.exchange)
@@ -793,6 +803,31 @@ class PapierExchange(Exchange):
             self._ccxt_erledigt(symbol, limit)
         self.exchange.fetchOrders = lambda symbol=None, since=None, limit=None, params={}: \
             self._ccxt_erledigt(symbol, limit)
+
+    def _maerkte_laden(self):
+        """Maerkte aus einem gemeinsamen Zwischenspeicher (6 h): jeder Strategie-Prozess des Zwillings luede sonst
+        ~3 s lang alle Bitget-Maerkte neu (~70 Prozesse je Runde = ~3,5 min, Runde dauerte >15 min, 2026-12-09)."""
+        import json
+        pfad = os.path.join(self._maerkte_ordner, 'maerkte_cache.json')
+        try:
+            if time.time() - os.path.getmtime(pfad) < self.MAERKTE_GUELTIG_S:
+                with open(pfad, encoding='utf-8') as f:
+                    gespeichert = json.load(f)
+                if gespeichert:
+                    return self.exchange.set_markets(gespeichert)
+        except (OSError, ValueError, TypeError, KeyError, AttributeError) as e:
+            logger.info(f"Maerkte-Zwischenspeicher nicht nutzbar ({type(e).__name__}) -- lade neu.")
+        maerkte = self.exchange.load_markets()
+        try:
+            os.makedirs(self._maerkte_ordner, exist_ok=True)
+            tmp = f"{pfad}.{os.getpid()}.tmp"
+            with open(tmp, 'w', encoding='utf-8') as f:
+                # nur Perpetual-Swaps (alles, was der Bot handelt) -- haelt den Speicher klein und schnell
+                json.dump({k: v for k, v in maerkte.items() if v.get('swap')}, f, separators=(',', ':'), default=str)
+            os.replace(tmp, pfad)
+        except (OSError, TypeError, ValueError) as e:
+            logger.info(f"Maerkte-Zwischenspeicher nicht geschrieben: {e}")
+        return maerkte
 
     # --- Hilfen
     def _menge(self, symbol, amount):

@@ -155,10 +155,13 @@ class PapierBoerse:
         self.o.setdefault("n", 0)
 
     @staticmethod
-    def _schreiben(pfad, daten):
+    def _schreiben(pfad, daten, kompakt=False):
         tmp = pfad + ".tmp"
+        # kompakt = schneller C-Encoder (indent erzwingt den reinen Python-Encoder; orders.json ~1 MB wird je
+        # Strategie-Lauf ~20x gespeichert, 2026-12-09)
+        text = json.dumps(daten, separators=(",", ":")) if kompakt else json.dumps(daten, indent=1)
         with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(daten, f, indent=1)
+            f.write(text)
         os.replace(tmp, pfad)
 
     def _speichern(self):
@@ -166,7 +169,7 @@ class PapierBoerse:
         self.s["aktualisiert_ms"] = now
         frist = now - 30 * 86_400_000                 # erledigte Orders 30 Tage behalten
         self.o["orders"] = [x for x in self.o["orders"] if x["status"] == "open" or x.get("ende_ms", now) >= frist]
-        self._schreiben(self.orders_pfad, self.o)
+        self._schreiben(self.orders_pfad, self.o, kompakt=True)
         self._schreiben(self.konto_pfad, self.s)
 
     # ------------------------------------------------------------------ Abfragen
