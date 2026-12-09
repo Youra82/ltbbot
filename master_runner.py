@@ -11,6 +11,7 @@ SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = SCRIPT_DIR
 sys.path.append(os.path.join(PROJECT_ROOT, 'src'))
 from ltbbot.utils.team_history import record_team, strategy_key
+from ltbbot.utils.papier_boerse import zwilling_aktiv, startkapital
 
 # Importiere Exchange nur noch, wenn Balance Check wieder rein soll
 # from ltbbot.utils.exchange import Exchange
@@ -22,6 +23,41 @@ log_file = os.path.join(log_dir, 'master_runner.log')
 logging.basicConfig(level=logging.INFO,
                     format='%(asctime)s - %(levelname)s - %(message)s',
                     handlers=[logging.FileHandler(log_file), logging.StreamHandler()])
+
+def _zwilling_runde(settings, team_list, python_executable, bot_runner_script):
+    """Papier-Zwilling (settings.json \"echtgeld\": {\"aktiv\": true, \"zwilling\": true}): dieselben Strategien
+    noch einmal mit LTBBOT_ZWILLING=1 -- Papierkonto artifacts/papier, Tracker artifacts/tracker_zwilling, keine
+    Orders an Bitget, kein Telegram. Waisen und liegengebliebene Kauf-Orders aus dem PAPIERkonto, nicht dem echten."""
+    from ltbbot.utils.exchange import PapierExchange
+    zw_list = [s for s in team_list if isinstance(s, dict) and s.get('active') and s.get('symbol') and s.get('timeframe')]
+    active_symbols = {s['symbol'] for s in zw_list}
+    try:
+        pex = PapierExchange(os.path.join(SCRIPT_DIR, 'artifacts', 'papier'), startkapital(settings))
+        for _sym, _oid in pex.cancel_stale_entry_orders(active_symbols):
+            logging.info(f"[ZWILLING] alte Kauf-Order {_oid} auf {_sym} (nicht in active_strategies) storniert.")
+        tracker_dir = os.path.join(SCRIPT_DIR, 'artifacts', 'tracker_zwilling')
+        for orph in sorted({p['symbol'] for p in pex.fetch_all_open_positions()} - active_symbols):
+            prefix = orph.replace('/', '-').replace(':', '-') + '_'
+            cands = sorted(((os.path.getmtime(os.path.join(tracker_dir, fn)), fn) for fn in os.listdir(tracker_dir)
+                            if fn.startswith(prefix) and fn.endswith('.json')), reverse=True) if os.path.isdir(tracker_dir) else []
+            if not cands:
+                logging.warning(f"[ZWILLING] verwaiste Papierposition {orph} ohne Tracker -- uebersprungen.")
+                continue
+            zw_list.append({'symbol': orph, 'timeframe': cands[0][1][len(prefix):-len('.json')], 'active': True,
+                            'manage_only': True})
+    except Exception as e:
+        logging.error(f"[ZWILLING] Housekeeper fehlgeschlagen: {e}")
+    for s in zw_list:
+        command = [python_executable, bot_runner_script, '--symbol', s['symbol'], '--timeframe', s['timeframe']]
+        if s.get('manage_only'):
+            command.append('--manage-only')
+        try:
+            process = subprocess.Popen(command, env={**os.environ, 'LTBBOT_ZWILLING': '1'})
+            logging.info(f"[ZWILLING] Prozess fuer {s['symbol']}_{s['timeframe']} gestartet (PID: {process.pid}).")
+            time.sleep(2)
+        except Exception as e:
+            logging.error(f"[ZWILLING] Start {s['symbol']}_{s['timeframe']} fehlgeschlagen: {e}")
+
 
 def main():
     """
@@ -108,6 +144,7 @@ def main():
             _seen_symbols.add(_s.get('symbol'))
             _deduped.append(_s)
         strategy_list = _deduped
+        team_list = list(strategy_list)   # fuer den Papier-Zwilling (eigene Waisen aus dem Papierkonto)
 
         # ==========================================================
         # Housekeeper: verwaiste Positionen aufspueren und mitlaufen lassen
@@ -222,7 +259,7 @@ def main():
             try:
                 # Starte den Prozess und lass ihn im Hintergrund laufen
                 # Popen startet den Prozess und geht sofort weiter
-                process = subprocess.Popen(command)
+                process = subprocess.Popen(command, env={**os.environ, 'LTBBOT_ZWILLING': '0'})
                 logging.info(f"Prozess für {symbol}_{timeframe} gestartet (PID: {process.pid}).")
                 time.sleep(2) # Kurze Pause zwischen Starts
             except Exception as e:
@@ -230,6 +267,12 @@ def main():
 
         # Teamhistorie: welches Portfolio ab wann live lief (fuer Live-vs-Backtest-Abgleich);
         # manage_only-Positionen (nicht mehr im Team) zaehlen nicht dazu
+        if zwilling_aktiv(settings):
+            try:
+                _zwilling_runde(settings, team_list, python_executable, bot_runner_script)
+            except Exception as _ze:
+                logging.error(f"[ZWILLING] Runde fehlgeschlagen: {_ze}", exc_info=True)
+
         try:
             if record_team(started_keys, source='master_runner'):
                 logging.info(f"Teamhistorie: neues Team aufgezeichnet ({len(started_keys)} Strategien).")

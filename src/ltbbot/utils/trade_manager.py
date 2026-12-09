@@ -11,7 +11,9 @@ import ta  # Für ATR-Berechnung
 
 # Pfade für die Tracker-Datei definieren
 PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..'))
-TRACKER_DIR = os.path.join(PROJECT_ROOT, 'artifacts', 'tracker')
+# Papier-Zwilling (LTBBOT_ZWILLING=1, gestartet vom master_runner): eigener Tracker, nie der Live-Stand
+ZWILLING = os.environ.get('LTBBOT_ZWILLING') == '1'
+TRACKER_DIR = os.path.join(PROJECT_ROOT, 'artifacts', 'tracker_zwilling' if ZWILLING else 'tracker')
 
 # Sicherstellen, dass das src-Verzeichnis im PYTHONPATH ist (kann in manchen Setups helfen)
 sys.path.append(os.path.join(PROJECT_ROOT, 'src'))

@@ -241,6 +241,31 @@ Junge Coins ohne Historie bis zum Trainingsbeginn (z. B. auf 4h/6h vor 2023) wer
 
 ---
 
+## 👯 Papier-Zwilling (Kontrolle)
+
+ltbbot handelt mit Echtgeld. Auf Wunsch laufen dieselben Strategien zusätzlich als **Papier-Zwilling**. So lässt
+sich jederzeit vergleichen, was die Strategie ohne die Eigenheiten des echten Kontos gemacht hätte.
+
+```json
+"echtgeld": {"aktiv": true, "zwilling": true, "papier_startkapital": 95}
+```
+
+- Der `master_runner.py` startet neben der Echtgeld-Runde eine zweite Runde mit `LTBBOT_ZWILLING=1`.
+- Diese Runde bucht im Papierkonto `artifacts/papier/` (`konto.json` + `orders.json`, Kern `utils/papier_boerse.py`):
+  - Trigger-Limit-Einstiege je Band mit angehängtem Stop-Loss (entsteht wie bei Bitget erst beim Fill als `loss_plan` über die gefüllte Menge), gebündelter TP und Market-Ausstiege
+  - Spread 0,05 %, Taker 0,06 %, Maker 0,02 %, echte Funding-Sätze, Liquidation
+  - Abrechnung über 1m-Kerzen; Orders gelten ab der nächsten vollen Minute
+  - Dateisperre, weil die Strategie-Prozesse parallel laufen
+- Der Zwilling hat einen eigenen Tracker `artifacts/tracker_zwilling/` und eigene Logs `logs/ltbbot_*_zwilling.log`.
+- Auch die Stellen, an denen ltbbot das ccxt-Objekt direkt fragt (`fetch_positions`, `fetchClosedOrders`), liefern im Zwilling Papierdaten.
+- Verwaiste Positionen und alte Kauf-Orders räumt der Zwilling im **Papierkonto** auf, nie im echten Konto. Der Health-Check schreibt im Zwilling nie in `settings.json`.
+- Er schickt **keine Telegram-Nachrichten** und **keine Orders**. Er braucht keinen Schlüssel, weil Kurse und
+  Märkte öffentlich von Bitget kommen.
+- Fehlt `zwilling` oder steht es auf `false`, läuft ltbbot wie bisher nur mit Echtgeld.
+- Das Cockpit erkennt den Zwilling über `cockpit.json` und zeigt ihn als **ltbbot-zwilling**.
+
+---
+
 ## 💻 Installation
 
 ```bash

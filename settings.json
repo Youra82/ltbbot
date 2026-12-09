@@ -9,11 +9,6 @@
                 "active": true
             },
             {
-                "symbol": "QTUM/USDT:USDT",
-                "timeframe": "1h",
-                "active": true
-            },
-            {
                 "symbol": "FET/USDT:USDT",
                 "timeframe": "4h",
                 "active": true
@@ -24,27 +19,12 @@
                 "active": true
             },
             {
-                "symbol": "NEO/USDT:USDT",
-                "timeframe": "1h",
-                "active": true
-            },
-            {
-                "symbol": "ONE/USDT:USDT",
-                "timeframe": "2h",
-                "active": true
-            },
-            {
-                "symbol": "ICP/USDT:USDT",
-                "timeframe": "4h",
-                "active": true
-            },
-            {
                 "symbol": "ENJ/USDT:USDT",
                 "timeframe": "4h",
                 "active": true
             },
             {
-                "symbol": "LINK/USDT:USDT",
+                "symbol": "ICP/USDT:USDT",
                 "timeframe": "4h",
                 "active": true
             },
@@ -54,27 +34,22 @@
                 "active": true
             },
             {
-                "symbol": "PEPE/USDT:USDT",
+                "symbol": "ONE/USDT:USDT",
+                "timeframe": "2h",
+                "active": true
+            },
+            {
+                "symbol": "LINK/USDT:USDT",
                 "timeframe": "4h",
                 "active": true
             },
             {
                 "symbol": "ETC/USDT:USDT",
-                "timeframe": "6h",
+                "timeframe": "2h",
                 "active": true
             },
             {
                 "symbol": "ACH/USDT:USDT",
-                "timeframe": "1h",
-                "active": true
-            },
-            {
-                "symbol": "EGLD/USDT:USDT",
-                "timeframe": "4h",
-                "active": true
-            },
-            {
-                "symbol": "AR/USDT:USDT",
                 "timeframe": "4h",
                 "active": true
             },
@@ -84,12 +59,22 @@
                 "active": true
             },
             {
+                "symbol": "JASMY/USDT:USDT",
+                "timeframe": "4h",
+                "active": true
+            },
+            {
                 "symbol": "LQTY/USDT:USDT",
                 "timeframe": "4h",
                 "active": true
             },
             {
-                "symbol": "ENS/USDT:USDT",
+                "symbol": "EGLD/USDT:USDT",
+                "timeframe": "4h",
+                "active": true
+            },
+            {
+                "symbol": "KAVA/USDT:USDT",
                 "timeframe": "1h",
                 "active": true
             },
@@ -99,18 +84,8 @@
                 "active": true
             },
             {
-                "symbol": "GALA/USDT:USDT",
+                "symbol": "SAND/USDT:USDT",
                 "timeframe": "4h",
-                "active": true
-            },
-            {
-                "symbol": "JASMY/USDT:USDT",
-                "timeframe": "4h",
-                "active": true
-            },
-            {
-                "symbol": "ADA/USDT:USDT",
-                "timeframe": "1h",
                 "active": true
             },
             {
@@ -119,12 +94,57 @@
                 "active": true
             },
             {
-                "symbol": "MEME/USDT:USDT",
+                "symbol": "XRP/USDT:USDT",
                 "timeframe": "1h",
                 "active": true
             },
             {
-                "symbol": "CYBER/USDT:USDT",
+                "symbol": "ETH/USDT:USDT",
+                "timeframe": "6h",
+                "active": true
+            },
+            {
+                "symbol": "ADA/USDT:USDT",
+                "timeframe": "1h",
+                "active": true
+            },
+            {
+                "symbol": "SNX/USDT:USDT",
+                "timeframe": "4h",
+                "active": true
+            },
+            {
+                "symbol": "FLOKI/USDT:USDT",
+                "timeframe": "1h",
+                "active": true
+            },
+            {
+                "symbol": "GRAM/USDT:USDT",
+                "timeframe": "6h",
+                "active": true
+            },
+            {
+                "symbol": "AXS/USDT:USDT",
+                "timeframe": "6h",
+                "active": true
+            },
+            {
+                "symbol": "NEAR/USDT:USDT",
+                "timeframe": "4h",
+                "active": true
+            },
+            {
+                "symbol": "ENS/USDT:USDT",
+                "timeframe": "1h",
+                "active": true
+            },
+            {
+                "symbol": "ARB/USDT:USDT",
+                "timeframe": "4h",
+                "active": true
+            },
+            {
+                "symbol": "PEPE/USDT:USDT",
                 "timeframe": "1h",
                 "active": true
             },
@@ -134,82 +154,47 @@
                 "active": true
             },
             {
-                "symbol": "FLOKI/USDT:USDT",
-                "timeframe": "1h",
-                "active": true
-            },
-            {
-                "symbol": "KNC/USDT:USDT",
-                "timeframe": "2h",
-                "active": true
-            },
-            {
-                "symbol": "GRAM/USDT:USDT",
-                "timeframe": "6h",
-                "active": true
-            },
-            {
-                "symbol": "SNX/USDT:USDT",
-                "timeframe": "4h",
-                "active": true
-            },
-            {
-                "symbol": "IMX/USDT:USDT",
-                "timeframe": "2h",
-                "active": true
-            },
-            {
-                "symbol": "AXS/USDT:USDT",
-                "timeframe": "6h",
-                "active": true
-            },
-            {
-                "symbol": "BAT/USDT:USDT",
-                "timeframe": "2h",
-                "active": true
-            },
-            {
-                "symbol": "ANKR/USDT:USDT",
-                "timeframe": "1h",
-                "active": true
-            },
-            {
-                "symbol": "ALGO/USDT:USDT",
-                "timeframe": "4h",
-                "active": true
-            },
-            {
-                "symbol": "XRP/USDT:USDT",
-                "timeframe": "1h",
-                "active": true
-            },
-            {
-                "symbol": "KAVA/USDT:USDT",
-                "timeframe": "1h",
-                "active": true
-            },
-            {
-                "symbol": "KSM/USDT:USDT",
-                "timeframe": "1h",
-                "active": true
-            },
-            {
                 "symbol": "DOGE/USDT:USDT",
                 "timeframe": "1h",
                 "active": true
             },
             {
-                "symbol": "MANA/USDT:USDT",
-                "timeframe": "6h",
+                "symbol": "AR/USDT:USDT",
+                "timeframe": "1h",
                 "active": true
             },
             {
-                "symbol": "CELO/USDT:USDT",
+                "symbol": "MANA/USDT:USDT",
+                "timeframe": "1h",
+                "active": true
+            },
+            {
+                "symbol": "QNT/USDT:USDT",
+                "timeframe": "1h",
+                "active": true
+            },
+            {
+                "symbol": "IOTA/USDT:USDT",
+                "timeframe": "1h",
+                "active": true
+            },
+            {
+                "symbol": "MEME/USDT:USDT",
+                "timeframe": "1h",
+                "active": true
+            },
+            {
+                "symbol": "DOT/USDT:USDT",
+                "timeframe": "1h",
+                "active": true
+            },
+            {
+                "symbol": "NEO/USDT:USDT",
                 "timeframe": "2h",
                 "active": true
             },
             {
-                "symbol": "BCH/USDT:USDT",
+                "symbol": "CELO/USDT:USDT",
                 "timeframe": "2h",
                 "active": true
             },
@@ -219,7 +204,27 @@
                 "active": true
             },
             {
-                "symbol": "DOT/USDT:USDT",
+                "symbol": "BAT/USDT:USDT",
+                "timeframe": "2h",
+                "active": true
+            },
+            {
+                "symbol": "IMX/USDT:USDT",
+                "timeframe": "2h",
+                "active": true
+            },
+            {
+                "symbol": "BCH/USDT:USDT",
+                "timeframe": "2h",
+                "active": true
+            },
+            {
+                "symbol": "ALGO/USDT:USDT",
+                "timeframe": "2h",
+                "active": true
+            },
+            {
+                "symbol": "KNC/USDT:USDT",
                 "timeframe": "2h",
                 "active": true
             },
@@ -229,12 +234,7 @@
                 "active": true
             },
             {
-                "symbol": "NEAR/USDT:USDT",
-                "timeframe": "2h",
-                "active": true
-            },
-            {
-                "symbol": "QNT/USDT:USDT",
+                "symbol": "INJ/USDT:USDT",
                 "timeframe": "2h",
                 "active": true
             },
@@ -244,32 +244,17 @@
                 "active": true
             },
             {
-                "symbol": "ARB/USDT:USDT",
-                "timeframe": "6h",
-                "active": true
-            },
-            {
                 "symbol": "XVG/USDT:USDT",
                 "timeframe": "2h",
                 "active": true
             },
             {
-                "symbol": "INJ/USDT:USDT",
-                "timeframe": "2h",
-                "active": true
-            },
-            {
-                "symbol": "ETH/USDT:USDT",
+                "symbol": "GALA/USDT:USDT",
                 "timeframe": "2h",
                 "active": true
             },
             {
                 "symbol": "TRX/USDT:USDT",
-                "timeframe": "6h",
-                "active": true
-            },
-            {
-                "symbol": "SAND/USDT:USDT",
                 "timeframe": "6h",
                 "active": true
             }
@@ -2020,5 +2005,10 @@
         "leverage_mode": "per_sl",
         "max_leverage": 8,
         "_sizing_f2_note": "2026-11-07 User-Wahl F2, Groesse 25 % mit Phasen-Tor (praereg. Regel: max. Wachstum A x B bei DD <= 30 % in beiden Fenstern und B > 0; 25 %/Tor A +188 %/DD 28.2, B +4.0 %/DD 26.7 vor 20 %/Tor x2.76, 15 % ohne Tor x2.66, 30 %/Tor DD 32.8 raus). Zuerst gewaehlt: 15 % Margin je Strategie (Shorts 7.5 %), Hebel je Config = int(0.8/SL) zwischen 2 und 8 (Liquidation mit Puffer hinter dem SL), Shorts eigener Hebel short_leverage (SL 30 % -> 2), keine Positionsgrenze. Grund: bei knapper Margin bekam das Portfolio in Kursrutschen die zuerst beruehrten, schlechteren Einstiege (ungesehen 08.10.-07.11.: genommen -0.10 %/Trade, verpasst +1.58 %). Test portfolio_live_sim, Release-Team 07.10., 100 USDT: A 08.04.-07.10. +157 %/DD 17.8 %, B 08.10.-07.11. +3.6 %/DD 26.5 % (vorher 60 %/max 10: +224 %/16.4, -7.7 %/24.2)."
+    },
+    "echtgeld": {
+        "aktiv": true,
+        "zwilling": true,
+        "papier_startkapital": 95
     }
 }

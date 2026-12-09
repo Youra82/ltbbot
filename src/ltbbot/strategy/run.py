@@ -13,18 +13,21 @@ PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..
 sys.path.append(os.path.join(PROJECT_ROOT, 'src'))
 
 # --- ltbbot Imports ---
-from ltbbot.utils.exchange import Exchange
+from ltbbot.utils.exchange import Exchange, PapierExchange
+from ltbbot.utils.papier_boerse import startkapital
 from ltbbot.utils.telegram import send_message
 # ANN Model entfernt
 from ltbbot.utils.trade_manager import full_trade_cycle # Haupt-Trading-Logik
 from ltbbot.utils.guardian import guardian_decorator # Wichtig für Fehlerbehandlung
 from ltbbot.utils.performance_monitor import check_strategy_health, deactivate_strategy_in_settings, generate_performance_report
-from ltbbot.utils.trade_manager import get_tracker_file_path
+from ltbbot.utils.trade_manager import get_tracker_file_path, ZWILLING
+
+PAPIER_ORDNER = os.path.join(PROJECT_ROOT, 'artifacts', 'papier')
 
 # --- Logging Setup ---
 def setup_logging(symbol, timeframe):
     """Konfiguriert das Logging für eine spezifische Strategie-Instanz."""
-    safe_filename = f"{symbol.replace('/', '').replace(':', '')}_{timeframe}"
+    safe_filename = f"{symbol.replace('/', '').replace(':', '')}_{timeframe}" + ('_zwilling' if ZWILLING else '')
     log_dir = os.path.join(PROJECT_ROOT, 'logs')
     os.makedirs(log_dir, exist_ok=True)
     log_file = os.path.join(log_dir, f'ltbbot_{safe_filename}.log')
@@ -103,6 +106,10 @@ def run_for_account(account, telegram_config, params, logger):
         tracker_file_path = get_tracker_file_path(symbol, timeframe)
         should_continue, health_reason = check_strategy_health(tracker_file_path, symbol, timeframe)
         
+        if not should_continue and ZWILLING:
+            # Zwilling schreibt nie in settings.json (das ist die Live-Konfiguration) -- nur diesen Lauf auslassen
+            logger.warning(f"ZWILLING: Health-Check wuerde stoppen ({health_reason}) -- Lauf ausgelassen.")
+            return
         if not should_continue:
             logger.critical(f"🚨 STRATEGIE WIRD GESTOPPT: {health_reason}")
             
@@ -128,7 +135,12 @@ def run_for_account(account, telegram_config, params, logger):
         else:
             logger.info(f"✅ Performance Health Check: {health_reason}")
         
-        exchange = Exchange(account) # Erstellt die Exchange-Verbindung
+        if ZWILLING:
+            with open(os.path.join(PROJECT_ROOT, 'settings.json'), 'r') as f:
+                _settings = json.load(f)
+            exchange = PapierExchange(PAPIER_ORDNER, startkapital(_settings))
+        else:
+            exchange = Exchange(account) # Erstellt die Exchange-Verbindung
 
         # Haupt-Trading-Schleife (könnte in eine Endlosschleife mit sleep gepackt werden)
         # Für den Anfang: Ein einzelner Durchlauf pro Ausführung von run.py
@@ -170,9 +182,12 @@ def main():
             params['_manage_only'] = True
         logger.info(f"Konfiguration geladen für {symbol} ({timeframe}){' [nur verwalten]' if args.manage_only else ''}.")
 
-        # Lade Secrets (API Keys und Telegram Info)
-        with open(os.path.join(PROJECT_ROOT, 'secret.json'), "r") as f:
-            secrets = json.load(f)
+        # Lade Secrets (API Keys und Telegram Info) -- der Papier-Zwilling braucht keine und meldet nichts
+        if ZWILLING:
+            secrets = {'ltbbot': [{'name': 'Zwilling'}], 'telegram': {}}
+        else:
+            with open(os.path.join(PROJECT_ROOT, 'secret.json'), "r") as f:
+                secrets = json.load(f)
         accounts_to_run = secrets.get('ltbbot', []) # Verwende den korrekten Key 'ltbbot'
         telegram_config = secrets.get('telegram', {})
 

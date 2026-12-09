@@ -773,3 +773,195 @@ def drop_incomplete_last_candle(df: pd.DataFrame) -> pd.DataFrame:
     if now < df.index[-1] + candle_interval:
         return df.iloc[:-1]
     return df
+
+
+class PapierExchange(Exchange):
+    """Papier-Zwilling (settings.json "echtgeld": {"aktiv": true, "zwilling": true}): gleiche Schnittstelle wie
+    Exchange, Kerzen/Kurse/Maerkte oeffentlich von Bitget, Buchung in artifacts/papier (utils/papier_boerse.py:
+    Konto + Orderbuch, Trigger-Limit-Einstiege mit angehaengtem SL ('loss_plan'), TP-Trigger, Trailing, abgerechnet
+    ueber 1m-Kerzen). Es geht nie eine Order an Bitget -- kein Schluessel noetig.
+    Der trade_manager fragt an einigen Stellen das ccxt-Objekt direkt ab (exchange.exchange.fetch_positions /
+    fetchClosedOrders / fetchOrders) -- diese drei Methoden liefern hier ebenfalls Papierdaten."""
+    papier = True
+
+    def __init__(self, ordner, start, name='Zwilling'):
+        super().__init__({'name': name})
+        from ltbbot.utils.papier_boerse import PapierBoerse
+        self.boerse = PapierBoerse(ordner, start, self.exchange)
+        self.exchange.fetch_positions = self._ccxt_positionen
+        self.exchange.fetchClosedOrders = lambda symbol=None, since=None, limit=None, params={}: \
+            self._ccxt_erledigt(symbol, limit)
+        self.exchange.fetchOrders = lambda symbol=None, since=None, limit=None, params={}: \
+            self._ccxt_erledigt(symbol, limit)
+
+    # --- Hilfen
+    def _menge(self, symbol, amount):
+        return float(self.exchange.amount_to_precision(symbol, amount))
+
+    def _preis(self, symbol, price):
+        return float(self.exchange.price_to_precision(symbol, price))
+
+    @staticmethod
+    def _sl_kategorie(x):
+        return x.get('plan') in ('loss_plan', 'profit_plan', 'pos_loss', 'pos_profit')
+
+    def _ccxt_positionen(self, symbols=None, params={}):
+        self.boerse.abrechnen()
+        out = []
+        for p in self.boerse.positionen():
+            if symbols and p['symbol'] not in symbols:
+                continue
+            try:
+                kurs = self.boerse.kurs(p['symbol'])
+            except Exception:
+                kurs = None
+            out.append(self.boerse.ccxt_position(p, kurs))
+        return out
+
+    def _ccxt_erledigt(self, symbol, limit):
+        """Erledigte/stornierte Plan-Orders (Trigger, Trigger-Limit, Trailing, angehaengte SLs), neueste zuerst."""
+        self.boerse.abrechnen(symbol)
+        xs = [x for x in self.boerse.o['orders'] if (symbol is None or x['symbol'] == symbol)
+              and x['status'] != 'open' and (x['typ'] != 'market' and (x.get('plan') or x['typ'] == 'trailing'))]
+        xs.sort(key=lambda x: x.get('ende_ms') or x['erstellt_ms'], reverse=True)
+        return [self.boerse.ccxt_order(x) for x in xs[:int(limit or 100)]]
+
+    def _offen(self, symbol, wahl):
+        self.boerse.abrechnen(symbol)
+        return [self.boerse.ccxt_order(x) for x in self.boerse.o['orders']
+                if x['symbol'] == symbol and x['status'] == 'open' and wahl(x)]
+
+    # --- Konto / Abfragen
+    def fetch_balance_usdt(self):
+        frei = self.boerse.frei()
+        logger.info(f"PAPIER: freies Guthaben {frei:.2f} USDT")
+        return frei
+
+    def fetch_order(self, id, symbol):
+        x = self.boerse.order(id)
+        return self.boerse.ccxt_order(x) if x else None
+
+    def fetch_open_orders(self, symbol):
+        return self._offen(symbol, lambda x: x['typ'] == 'limit')
+
+    def fetch_open_trigger_orders(self, symbol):
+        return self._offen(symbol, lambda x: x['typ'] in ('trigger', 'trigger_limit', 'trailing')
+                           and not self._sl_kategorie(x))
+
+    def fetch_position_tpsl_orders(self, symbol):
+        return self._offen(symbol, lambda x: x['typ'] == 'trigger' and self._sl_kategorie(x))
+
+    def fetch_plan_history_status(self, symbol, plan_type='normal_plan', since_ms=None):
+        """Wie Bitgets Plan-Historie: 'executed' sobald ausgeloest (Trigger-Limit auch, wenn das Limit danach
+        noch nicht gefuellt ist), 'cancelled' wenn vorher storniert. Kategorie profit_loss = angehaengte SLs."""
+        self.boerse.abrechnen(symbol)
+        out = {}
+        for x in self.boerse.o['orders']:
+            if x['symbol'] != symbol or x['typ'] == 'market' or not (x.get('plan') or x['typ'] == 'trailing'):
+                continue
+            if (plan_type == 'profit_loss') != self._sl_kategorie(x):
+                continue
+            if since_ms and (x.get('ende_ms') or x['erstellt_ms']) < since_ms:
+                continue
+            if x['status'] == 'closed' or x.get('ausgeloest_ms'):
+                out[str(x['id'])] = 'executed'
+            elif x['status'] == 'canceled':
+                out[str(x['id'])] = 'cancelled'
+            else:
+                out[str(x['id'])] = 'live'
+        return out
+
+    def fetch_closed_trigger_orders(self, symbol, limit=20):
+        return self._ccxt_erledigt(symbol, limit)
+
+    def fetch_closed_positions_history(self, since_ms, limit=100):
+        return []
+
+    def fetch_all_open_positions(self):
+        return self._ccxt_positionen()
+
+    def fetch_open_positions(self, symbol):
+        return self._ccxt_positionen([symbol])
+
+    # --- Stornieren
+    def cancel_order(self, id, symbol):
+        return {'id': id} if self.boerse.stornieren(id) else None
+
+    def cancel_trigger_order(self, id, symbol):
+        return {'id': id} if self.boerse.stornieren(id) else None
+
+    def cancel_all_orders_for_symbol(self, symbol):
+        n = self.boerse.stornieren_alle(symbol)
+        logger.info(f"PAPIER: {n} Order(s) fuer {symbol} storniert.")
+        return 2
+
+    def cancel_stale_entry_orders(self, keep_symbols):
+        weg = []
+        for x in list(self.boerse.offene_orders()):
+            if not x['reduce'] and x['typ'] != 'market' and x['symbol'] not in keep_symbols:
+                if self.boerse.stornieren(x['id']):
+                    weg.append((x['symbol'], x['id']))
+        return weg
+
+    def close_position(self, symbol, side=None):
+        n = self.boerse.schliessen(symbol, side)
+        return {'geschlossen': n} if n else None
+
+    # --- Einstellungen
+    def set_margin_mode(self, symbol, margin_mode='isolated'):
+        return None
+
+    def set_leverage(self, symbol, leverage, margin_mode='isolated'):
+        self.boerse.setze_hebel(symbol, int(leverage))
+        logger.info(f"PAPIER: Hebel fuer {symbol} auf {int(leverage)}x gesetzt.")
+
+    # --- Orders
+    def place_market_order(self, symbol, side, amount, reduce=False, params={}):
+        try:
+            menge = self._menge(symbol, amount)
+            x = self.boerse.market(symbol, side, menge, reduce=reduce)
+            logger.info(f"PAPIER Market: {side} {menge} {symbol} @ {x['fill_px']:.6g} reduce={reduce}")
+            return self.boerse.ccxt_order(x)
+        except ValueError as e:
+            if 'Guthaben' in str(e):
+                raise ccxt.InsufficientFunds(str(e))
+            raise ccxt.InvalidOrder(str(e))
+
+    def place_limit_order(self, symbol, side, amount, price, reduce=False, params={}):
+        try:
+            x = self.boerse.limit(symbol, side, self._menge(symbol, amount), self._preis(symbol, price), reduce=reduce)
+            logger.info(f"PAPIER Limit: {side} {x['amount']} {symbol} @ {x['preis']:.6g} reduce={reduce}")
+            return self.boerse.ccxt_order(x)
+        except ValueError as e:
+            raise ccxt.InvalidOrder(str(e))
+
+    def place_trigger_market_order(self, symbol, side, amount, trigger_price, reduce=False, params={}):
+        try:
+            x = self.boerse.trigger(symbol, side, self._menge(symbol, amount), self._preis(symbol, trigger_price),
+                                    reduce=reduce)
+            logger.info(f"PAPIER Trigger-Market: {side} {x['amount']} {symbol} @ {x['trigger']:.6g} reduce={reduce}")
+            return self.boerse.ccxt_order(x)
+        except ValueError as e:
+            raise ccxt.InvalidOrder(str(e))
+
+    def place_trigger_limit_order(self, symbol, side, amount, trigger_price, price, reduce=False, params={},
+                                  stop_loss_price=None):
+        try:
+            x = self.boerse.trigger(symbol, side, self._menge(symbol, amount), self._preis(symbol, trigger_price),
+                                    reduce=reduce, limit_preis=self._preis(symbol, price),
+                                    sl_anhang=self._preis(symbol, stop_loss_price) if stop_loss_price else None)
+            logger.info(f"PAPIER Trigger-Limit: {side} {x['amount']} {symbol} Trigger {x['trigger']:.6g} "
+                        f"Limit {x['preis']:.6g} SL {x.get('sl_anhang')}")
+            return self.boerse.ccxt_order(x)
+        except ValueError as e:
+            raise ccxt.InvalidOrder(str(e))
+
+    def place_trailing_stop_order(self, symbol, side, amount, activation_price, callback_rate_decimal, params={}):
+        try:
+            x = self.boerse.trailing(symbol, side, self._menge(symbol, amount), self._preis(symbol, activation_price),
+                                     float(callback_rate_decimal))
+            logger.info(f"PAPIER Trailing: {side} {x['amount']} {symbol} ab {x['aktivierung']:.6g} "
+                        f"Rueckzug {x['rueckzug'] * 100:.2f} %")
+            return {'code': '00000', 'data': {'orderId': x['id']}}
+        except ValueError as e:
+            raise ccxt.InvalidOrder(str(e))
