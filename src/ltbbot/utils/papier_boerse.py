@@ -18,7 +18,8 @@ Abrechnung: bei jedem Zugriff fuer das Symbol mit den abgeschlossenen 1m-Kerzen 
 ueber 3 Tage 15m). Kursweg je Kerze wie im stbot-Backtester: gruene Kerze Eroeffnung -> Tief -> Hoch -> Schluss, rote
 Eroeffnung -> Hoch -> Tief -> Schluss. Neue Orders gelten ab der naechsten vollen Minute. Oeffnet die Kerze schon jenseits
 eines Triggers (Luecke), fuellt die Order zur Eroeffnung.
-Die Bots starten je Strategie eigene Prozesse: jeder Zugriff laeuft unter einer Dateisperre und liest den Stand frisch.
+Die Bots starten je Strategie eigene Prozesse: jeder Zugriff laeuft unter einer Dateisperre und liest den Stand neu,
+sobald ein anderer Prozess die Dateien geaendert hat (Inode/mtime/Groesse).
 """
 import json
 import os
@@ -35,6 +36,12 @@ STUNDE_MS = 3_600_000
 FUNDING_URL = ("https://api.bitget.com/api/v2/mix/market/history-fund-rate"
                "?symbol={sym}&productType=USDT-FUTURES&pageSize=100&pageNo={n}")
 EPS = 1e-12
+BEHALTEN_MS = 30 * 86_400_000          # erledigte Orders (gefuellt, ausgeloest, SL/TP) 30 Tage behalten
+STORNO_BEHALTEN_MS = 2 * 86_400_000    # stornierte, nie ausgeloeste Einstiegs-Orders nur 2 Tage (2026-12-19): ltbbot
+                                       # erneuert seine Baender jede Runde -> 54.000 Stornos = 19,5 MB orders.json,
+                                       # jede Buchung lud/speicherte das (~1,2 s auf dem MiniPC). Gebraucht werden sie
+                                       # nur, um "ausgeloest" von "storniert" zu unterscheiden; fehlt eine ID, gilt
+                                       # sie als storniert -- fuer diese Orders ohnehin richtig.
 
 
 def funding_saetze(symbol, seit_ms=0):
@@ -86,6 +93,7 @@ class PapierBoerse:
         self._start = float(start)
         self._tiefe = 0
         self.s = self.o = None
+        self._stand = None                 # Datei-Stempel nach dem letzten eigenen Laden/Speichern
         with self.tx():
             pass
 
@@ -117,7 +125,7 @@ class PapierBoerse:
 
     @contextmanager
     def tx(self):
-        """Sperre + frischer Stand von der Platte; am Ende speichern (verschachtelbar)."""
+        """Sperre + aktueller Stand von der Platte (neu geladen, wenn fremd geaendert); am Ende speichern (verschachtelbar)."""
         if self._tiefe:
             self._tiefe += 1
             try:
@@ -128,14 +136,30 @@ class PapierBoerse:
         fh = open(self.sperr_pfad, "a+")
         self._sperren(fh)
         try:
-            self._laden()
+            # Neu laden nur, wenn ein anderer Prozess die Dateien seit unserem letzten Laden/Speichern geaendert hat
+            stempel = self._stempel()
+            if self.s is None or stempel is None or stempel != self._stand:
+                self._laden()
             self._tiefe = 1
-            yield
-            self._speichern()
+            try:
+                yield
+                self._speichern()
+                self._stand = self._stempel()
+            except BaseException:
+                self._stand = None             # Speicherstand evtl. halb veraendert -> naechstes Mal frisch laden
+                raise
         finally:
             self._tiefe = 0
             self._entsperren(fh)
             fh.close()
+
+    def _stempel(self):
+        """(Inode, mtime, Groesse) beider Dateien; os.replace erzeugt bei jedem Speichern eine neue Inode."""
+        try:
+            a, b = os.stat(self.konto_pfad), os.stat(self.orders_pfad)
+        except OSError:
+            return None
+        return (a.st_ino, a.st_mtime_ns, a.st_size, b.st_ino, b.st_mtime_ns, b.st_size)
 
     def _laden(self):
         try:
@@ -167,8 +191,15 @@ class PapierBoerse:
     def _speichern(self):
         now = self.now()
         self.s["aktualisiert_ms"] = now
-        frist = now - 30 * 86_400_000                 # erledigte Orders 30 Tage behalten
-        self.o["orders"] = [x for x in self.o["orders"] if x["status"] == "open" or x.get("ende_ms", now) >= frist]
+        frist, frist_storno = now - BEHALTEN_MS, now - STORNO_BEHALTEN_MS
+
+        def behalten(x):
+            if x["status"] == "open":
+                return True
+            if x["status"] == "canceled" and not x.get("ausgeloest_ms") and not x.get("reduce"):
+                return x.get("ende_ms", now) >= frist_storno
+            return x.get("ende_ms", now) >= frist
+        self.o["orders"] = [x for x in self.o["orders"] if behalten(x)]
         self._schreiben(self.orders_pfad, self.o, kompakt=True)
         self._schreiben(self.konto_pfad, self.s)
 

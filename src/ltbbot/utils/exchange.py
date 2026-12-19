@@ -841,11 +841,13 @@ class PapierExchange(Exchange):
         return x.get('plan') in ('loss_plan', 'profit_plan', 'pos_loss', 'pos_profit')
 
     def _ccxt_positionen(self, symbols=None, params={}):
-        self.boerse.abrechnen()
+        # Mit Symbolen nur diese abrechnen: die Position eines Symbols haengt nur von dessen Orders ab. Vorher rechnete
+        # jede Einzelabfrage alle ~52 Symbole ab (je ein Bitget-Kerzenabruf), 8-10x je Strategie-Lauf (2026-12-19).
+        # boerse.positionen(symbol) rechnet selbst ab (vorher zusaetzlich abrechnen() -> alles doppelt).
+        ps = [p for sym in dict.fromkeys(symbols) for p in self.boerse.positionen(sym)] if symbols \
+            else self.boerse.positionen()
         out = []
-        for p in self.boerse.positionen():
-            if symbols and p['symbol'] not in symbols:
-                continue
+        for p in ps:
             try:
                 kurs = self.boerse.kurs(p['symbol'])
             except Exception:

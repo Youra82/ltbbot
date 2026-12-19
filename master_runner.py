@@ -115,10 +115,6 @@ def zwilling_main():
         settings = json.load(f)
     if not zwilling_aktiv(settings):
         return
-    opt = _optimierung_laeuft()
-    if opt:
-        print(f"[ZWILLING] Optimierung von {opt} laeuft -- Zwillingsrunde ausgesetzt", flush=True)
-        return
     live_settings = settings.get('live_trading_settings', {})
     strategy_list = [s for s in live_settings.get('active_strategies', []) if isinstance(s, dict) and s.get('active')]
     if live_settings.get('use_auto_optimizer_results', False) and not strategy_list:
@@ -132,6 +128,17 @@ def zwilling_main():
             continue
         gesehen.add(s.get('symbol'))
         team.append(s)
+    opt = _optimierung_laeuft()
+    if opt:
+        # Waehrend einer Optimierung nur Strategien mit frischem Kerzenschluss (30 min): sonst bleiben die Band-Orders
+        # des Zwillings auf dem alten Durchschnitt liegen, waehrend Echtgeld sie nach dem Kerzenschluss erneuert.
+        from zwilling_takt import frischer_kerzenschluss
+        team = [s for s in team if frischer_kerzenschluss(s.get('timeframe'), 30)]
+        if not team:
+            print(f"[ZWILLING] Optimierung von {opt} laeuft -- Zwillingsrunde ausgesetzt", flush=True)
+            return
+        print(f"[ZWILLING] Optimierung von {opt} laeuft -- nur {len(team)} Strategie(n) mit frischem "
+              f"Kerzenschluss", flush=True)
     _zwilling_runde(settings, team, os.path.join(SCRIPT_DIR, '.venv', 'bin', 'python3'),
                     os.path.join(SCRIPT_DIR, 'src', 'ltbbot', 'strategy', 'run.py'))
 
