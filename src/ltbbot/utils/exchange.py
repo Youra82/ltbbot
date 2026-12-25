@@ -15,6 +15,18 @@ sys.path.append(os.path.join(PROJECT_ROOT, 'src'))
 
 logger = logging.getLogger(__name__)
 
+
+def nur_futures_maerkte(ex):
+    """ccxt-Objekt so einstellen, dass load_markets() nur die Futures (Swap) laedt, nicht Spot und Waehrungsliste.
+    Die Bots handeln ausschliesslich Perpetuals, die volle Liste (4600 statt 980 Maerkte) kostet aber ~55 MB und
+    ~2 s in JEDEM Strategie-Prozess -- zum 15-Min-Takt laufen ~37 davon gleichzeitig (Mini-PC am Speicherlimit,
+    25.12.2026). Aufruf vor dem ersten load_markets(). ccxt 4.3 erwartet eine Liste, 4.5 ein Dict mit 'types'."""
+    alt = ex.options.get('fetchMarkets')
+    ex.options['fetchMarkets'] = {**alt, 'types': ['swap']} if isinstance(alt, dict) else ['swap']
+    ex.has['fetchCurrencies'] = False
+    return ex
+
+
 class Exchange:
     def __init__(self, account_config):
         self.account = account_config
@@ -28,6 +40,7 @@ class Exchange:
             },
             'enableRateLimit': True,
         })
+        nur_futures_maerkte(self.exchange)
 
         # Ab welchem Alter fetch_ohlcv vom "recent"- auf den "history-candles"-
         # Endpoint wechselt (2026-09-30). Die in requirements.txt gepinnte ccxt 4.3.5

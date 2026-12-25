@@ -13,7 +13,7 @@ logger = logging.getLogger(__name__)
 PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..'))
 sys.path.append(os.path.join(PROJECT_ROOT, 'src'))
 
-from ltbbot.utils.exchange import Exchange # Für load_data
+from ltbbot.utils.exchange import Exchange, nur_futures_maerkte # Für load_data
 from ltbbot.strategy.phase_gate import day_index, resolve as _resolve_size_multiplier
 from ltbbot.strategy.envelope_logic import (side_leverage, calculate_indicators_and_signals, calculate_position_margin, margin_fits,
                                             classify_regime, compute_band_sl_price, simulate_entry_fill,
@@ -896,7 +896,7 @@ def prefetch_mark_1m(symbols, start_date_str, end_date_str, threads=3, log=None)
                 gaps.append((cached.index.max(), req_end))
         if not gaps:
             return sym, 'vorhanden'
-        ex = _ccxt.bitget({'enableRateLimit': True, 'options': {'defaultType': 'swap'}})
+        ex = nur_futures_maerkte(_ccxt.bitget({'enableRateLimit': True, 'options': {'defaultType': 'swap'}}))
         for a, b in gaps:
             parts.append(fetch(ex, sym, a, b))
         d = pd.concat(([cached] if cached is not None else []) + parts)
