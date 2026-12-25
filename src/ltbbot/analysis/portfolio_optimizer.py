@@ -16,6 +16,7 @@ sys.path.append(os.path.join(PROJECT_ROOT, 'src'))
 
 from ltbbot.analysis.portfolio_simulator import run_portfolio_simulation
 from ltbbot.analysis.backtester import run_envelope_backtest
+from ltbbot.utils import schonung
 
 
 def _smoothed_score(strategy_id, strat_data, start_capital, start_date, end_date,
@@ -209,6 +210,7 @@ def run_portfolio_optimizer(start_capital, strategies_data, start_date, end_date
 
     for strategy_id, strat_data in tqdm(strategies_data.items(), desc="Bewerte Einzelstrategien"):
         sim_data_single = {strategy_id: strat_data}
+        schonung.warten()
         try:
             result = run_portfolio_simulation(start_capital, sim_data_single, start_date, end_date,
                                                multi_band_entries=True)

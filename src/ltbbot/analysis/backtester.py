@@ -873,7 +873,10 @@ def prefetch_mark_1m(symbols, start_date_str, end_date_str, threads=3, log=None)
         d['timestamp'] = pd.to_datetime(d['timestamp'], unit='ms', utc=True)
         return d.set_index('timestamp')
 
+    from ltbbot.utils import schonung
+
     def one(sym):
+        schonung.warten()
         path = _mark_cache_file(sym, '1m')
         cached = None
         if os.path.exists(path):

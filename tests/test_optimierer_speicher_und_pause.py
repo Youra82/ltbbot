@@ -87,3 +87,24 @@ def test_strat_nutzt_sicht_statt_kopie():
     grid = pd.date_range(a, e, freq='1min', inclusive='left')
     st = pls._Strat('x', {'symbol': 'T', 'data': h, 'params': rt_params()}, grid, mark)
     assert np.shares_memory(st.o, mark['open'].to_numpy())
+
+
+def test_schonung(monkeypatch, tmp_path):
+    from ltbbot.utils import schonung as sch
+    assert [sch.im_takt(900 * 5 + x) for x in (0, 239, 240, 879, 880)] == [True, True, False, False, True]
+    uhr = {'t': 900 * 5 + 30.0}
+    monkeypatch.setattr(sch.time, 'time', lambda: uhr['t'])
+    monkeypatch.setattr(sch.time, 'sleep', lambda s: uhr.__setitem__('t', uhr['t'] + s))
+    monkeypatch.setattr(sch, '_frei_mb', lambda: 5000)
+    werte = np.asfortranarray(np.random.default_rng(2).random((500, 4)))
+    monkeypatch.delenv('LTBBOT_SCHONEN', raising=False)
+    sch.warten()
+    assert uhr['t'] == 900 * 5 + 30 and sch.auslagern(werte, str(tmp_path)) is werte      # von Hand: unveraendert
+    monkeypatch.setenv('LTBBOT_SCHONEN', '1')
+    sch.warten()
+    assert uhr['t'] == 900 * 5 + 240                           # bis nach der Spitze gewartet
+    monkeypatch.setattr(sch, '_frei_mb', lambda: 200)
+    sch.warten()
+    assert uhr['t'] == 900 * 5 + 240 + sch.MAX_WARTEN_S        # dauerhaft knapp: begrenzt
+    aus = sch.auslagern(werte, str(tmp_path))
+    assert isinstance(aus, np.memmap) and np.array_equal(aus, werte)

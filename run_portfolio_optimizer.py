@@ -97,7 +97,9 @@ def _build_strategies_data(config_files: list, start_date: str, end_date: str) -
     from ltbbot.analysis.backtester import load_data, FINE_TF_MAP, LazyFineData
     from ltbbot.analysis.show_results import get_warmup_start_date
     strategies_data = {}
+    from ltbbot.utils import schonung
     for path in tqdm(config_files, desc='Lade Configs & Daten'):
+        schonung.warten()
         fname = os.path.basename(path)
         try:
             with open(path) as f:
@@ -695,6 +697,8 @@ def main() -> int:
     parser.add_argument('--replot',     action='store_true',
                         help='Replot fuer aktives Portfolio (keine Re-Optimierung)')
     args = parser.parse_args()
+    from ltbbot.utils import schonung
+    schonung.zuerst_opfern()
 
     with open(SETTINGS_PATH) as f:
         settings = json.load(f)

@@ -275,7 +275,8 @@ def run_portfolio_optimization(opt_settings: dict, reason: str):
                '--start-date', start_date, '--auto-write']
         _log(f"PORTFOLIO_OPTIMIZER_START cmd={' '.join(cmd)}")
         with open(TRIGGER_LOG, 'a', encoding='utf-8') as _lf:
-            rc = subprocess.run(cmd, stdout=_lf, stderr=_lf).returncode
+            rc = subprocess.run(cmd, stdout=_lf, stderr=_lf,
+                                env={**os.environ, 'LTBBOT_SCHONEN': '1'}).returncode   # utils/schonung.py
         _log(f"PORTFOLIO_OPTIMIZER_EXIT rc={rc}")
         success = (rc == 0)
     except Exception as e:

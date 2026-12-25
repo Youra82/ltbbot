@@ -28,6 +28,7 @@ Nicht abbildbar: Reihenfolge zweier Ausloesungen in DERSELBEN Minute (hier: Team
 Netzwerk-/Boersenfehler, Teil-Fills.
 """
 import logging
+import os
 
 import numpy as np
 import pandas as pd
@@ -41,6 +42,8 @@ from ltbbot.strategy.envelope_logic import (calculate_indicators_and_signals, ca
                                             max_concurrent_positions, concurrency_allows_new, tp_already_reached,
                                             entry_blocked_by_sl, side_leverage)
 from ltbbot.strategy.phase_gate import day_index, resolve as _resolve_size_multiplier
+
+from ltbbot.utils import schonung
 
 logger = logging.getLogger(__name__)
 
@@ -324,6 +327,8 @@ def run_portfolio_live_sim(start_capital, strategies_data, mark_1m, start_ts, en
     delay_min = [int(round((2 * i + CYCLE_START_S) / 60)) for i in range(len(strats))]
     curve_t, curve_eq = [], []
     for j, t in enumerate(grid):
+        if j % 1440 == 0:
+            schonung.warten()
         if is_cycle[j]:   # Kapitalkurve inkl. offener Positionen (Mark-Open), alle 15 Min
             eq = st['equity']
             for s in strats:
@@ -373,8 +378,11 @@ def _auf_raster(m, start_ts, end_ts):
     raster = pd.date_range(start_ts.floor('min'), end_ts.ceil('D') + pd.Timedelta(days=1), freq='1min', inclusive='left')
     werte = m.astype(np.float64).reindex(raster).ffill().to_numpy()
     ab = raster.searchsorted(m.index[0])
-    # Zusammenhaengend je Spalte und frischer Index: haelt weder Lese-Zwischenstaende noch Index-Hashtabellen fest
-    return pd.DataFrame(np.array(werte[ab:], order='F'), index=pd.DatetimeIndex(raster[ab:]), columns=m.columns)
+    # Zusammenhaengend je Spalte und frischer Index: haelt weder Lese-Zwischenstaende noch Index-Hashtabellen fest.
+    # Im Automatik-Lauf auf der Platte statt im RAM (schonung.auslagern).
+    from ltbbot.analysis import backtester as _bt
+    werte = schonung.auslagern(np.array(werte[ab:], order='F'), os.path.join(_bt.PROJECT_ROOT, 'data', 'cache'))
+    return pd.DataFrame(werte, index=pd.DatetimeIndex(raster[ab:]), columns=m.columns, copy=False)
 
 
 def _marks_for(symbols, start_ts, end_ts, log=None):
@@ -382,7 +390,9 @@ def _marks_for(symbols, start_ts, end_ts, log=None):
     need = sorted({s for s in symbols if s not in _MARK_MEM})
     if need:
         prefetch_mark_1m(need, start_ts.strftime('%Y-%m-%d'), end_ts.strftime('%Y-%m-%d'), log=log)
+        schonung.speicher_zurueckgeben()
         for s in need:
+            schonung.warten()
             m = load_mark_data(s, '1m', start_ts.strftime('%Y-%m-%d'), end_ts.strftime('%Y-%m-%d'))
             if m is not None and not m.empty:
                 _MARK_MEM[s] = _auf_raster(m, start_ts, end_ts)
