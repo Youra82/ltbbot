@@ -203,6 +203,9 @@ def run_portfolio_optimizer(start_capital, strategies_data, start_date, end_date
     if use_smoothing:
         logger.info(f"    (Rangfolge geglaettet: {smoothing_samples} Snapshots alle {smoothing_step_days} Tage)")
     single_strategy_results = []
+    # Quote + Live-Takt-Simulator: Feinkerzen und Einzelergebnisse werden nach der Bewertung nicht mehr gebraucht
+    # -> freigeben (276 Configs hielten sie bis zur Team-Simulation, OOM auf dem Mini-PC 12/2026).
+    speicher_sparen = bool(quota) and team_simulator_mode() == 'live'
 
     for strategy_id, strat_data in tqdm(strategies_data.items(), desc="Bewerte Einzelstrategien"):
         sim_data_single = {strategy_id: strat_data}
@@ -236,7 +239,7 @@ def run_portfolio_optimizer(start_capital, strategies_data, start_date, end_date
                         'sort_score': sort_score,
                         'pnl_pct': pnl_pct,
                         'max_dd_pct': max_dd_pct,
-                        'result': result # Vollständiges Ergebnis speichern
+                        'result': None if quota else result # Vollständiges Ergebnis (nur der Greedy-Weg nutzt es)
                     })
                 else:
                      logger.debug(f"Strategie {strategy_id} ausgeschlossen: Einzel-DD ({max_dd_pct:.1f}%) > Portfolio-Limit ({max_portfolio_dd_constraint*100:.1f}%).")
@@ -248,6 +251,10 @@ def run_portfolio_optimizer(start_capital, strategies_data, start_date, end_date
         except Exception as e:
             logger.error(f"Fehler bei Einzel-Simulation von {strategy_id}: {e}", exc_info=False)
             continue
+        finally:
+            tage = getattr(strat_data.get('fine_data'), '_days', None)
+            if speicher_sparen and tage:
+                tage.clear()   # wird bei Bedarf neu geladen (LazyFineData)
 
     if not single_strategy_results:
         logger.error(f"Keine einzige Strategie war profitabel, überlebensfähig und unter dem Portfolio DD Limit ({max_portfolio_dd_constraint*100:.1f}%). Portfolio-Optimierung nicht möglich.")

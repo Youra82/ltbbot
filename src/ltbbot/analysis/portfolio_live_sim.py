@@ -73,7 +73,12 @@ class _Strat:
         self.atr_sl = None
         if 'sl_to_env1_ratio' not in rp and 'stop_loss_atr_multiplier' in rp:
             self.atr_sl = _ta.volatility.average_true_range(h, l, c, window=rp.get('stop_loss_atr_period', 14)).to_numpy()
-        m = mark.reindex(grid).ffill()
+        if len(mark) >= len(grid) and mark.index[:len(grid)].equals(grid):
+            m = mark.iloc[:len(grid)]            # liegt schon auf dem Raster (_marks_for): Sicht statt Kopie
+            if m.isna().to_numpy().any():
+                m = m.ffill()
+        else:
+            m = mark.reindex(grid).ffill()
         self.o, self.h, self.l, self.c = (m[k].to_numpy(np.float64) for k in ('open', 'high', 'low', 'close'))
         # Zustand
         self.layers = []      # dict(side, band, entry, amount, sl, margin, entry_t, atr)
@@ -357,6 +362,21 @@ def run_portfolio_live_sim(start_capital, strategies_data, mark_1m, start_ts, en
 _MARK_MEM = {}   # symbol -> 1m-Mark-Kerzen (je Prozess einmal geladen; Team-Laeufe wiederholen sich)
 
 
+def _auf_raster(m, start_ts, end_ts):
+    """Mark-Kerzen einmal auf das Minutenraster der Simulation legen (Luecken = letzter Kurs, wie in _Strat).
+    _Strat nimmt dann eine Sicht statt je Coin und Team-Lauf eine zweite Kopie (~60 Coins x 26 Wochen; OOM auf dem
+    Mini-PC 12/2026). Ein Tag Reserve am Ende: bei Ende = heute waechst das Fenster zwischen den Laeufen.
+    Faengt der Coin spaeter an, bleibt sein echter Anfang sichtbar (Pruefung 'missing' in simulate_team)."""
+    m = m.loc[start_ts:end_ts, ['open', 'high', 'low', 'close']]
+    if m.empty:
+        return m
+    raster = pd.date_range(start_ts.floor('min'), end_ts.ceil('D') + pd.Timedelta(days=1), freq='1min', inclusive='left')
+    werte = m.astype(np.float64).reindex(raster).ffill().to_numpy()
+    ab = raster.searchsorted(m.index[0])
+    # Zusammenhaengend je Spalte und frischer Index: haelt weder Lese-Zwischenstaende noch Index-Hashtabellen fest
+    return pd.DataFrame(np.array(werte[ab:], order='F'), index=pd.DatetimeIndex(raster[ab:]), columns=m.columns)
+
+
 def _marks_for(symbols, start_ts, end_ts, log=None):
     from ltbbot.analysis.backtester import prefetch_mark_1m, load_mark_data
     need = sorted({s for s in symbols if s not in _MARK_MEM})
@@ -365,8 +385,11 @@ def _marks_for(symbols, start_ts, end_ts, log=None):
         for s in need:
             m = load_mark_data(s, '1m', start_ts.strftime('%Y-%m-%d'), end_ts.strftime('%Y-%m-%d'))
             if m is not None and not m.empty:
-                _MARK_MEM[s] = m[['open', 'high', 'low', 'close']].astype(np.float64)
-    return {s: _MARK_MEM[s].loc[start_ts:end_ts] for s in symbols if s in _MARK_MEM}
+                _MARK_MEM[s] = _auf_raster(m, start_ts, end_ts)
+    # Positionssuche statt .loc[start:end]: .loc legt je Coin eine Index-Hashtabelle an (~9 MB, bleibt im Speicher)
+    def fenster(m):
+        return m.iloc[m.index.searchsorted(start_ts, side='left'):m.index.searchsorted(end_ts, side='right')]
+    return {s: fenster(_MARK_MEM[s]) for s in symbols if s in _MARK_MEM}
 
 
 def simulate_team(start_capital, strategies_data, start_date, end_date, size_multiplier='auto',

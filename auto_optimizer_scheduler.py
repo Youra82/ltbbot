@@ -36,6 +36,8 @@ SECRET_FILE        = os.path.join(PROJECT_ROOT, 'secret.json')
 PORTFOLIO_SCRIPT = os.path.join(PROJECT_ROOT, 'run_portfolio_optimizer.py')
 PORTFOLIO_RESULTS  = os.path.join(PROJECT_ROOT, 'artifacts', 'results', 'portfolio_optimization_results.json')
 LAST_RUN_FILE      = os.path.join(CACHE_DIR, '.last_optimization_run')
+LAST_FAIL_FILE     = os.path.join(CACHE_DIR, '.last_optimization_failure')
+RETRY_AFTER_FAIL_H = 24   # nach einem Fehlschlag fruehestens dann neu (ausser fester Wochentermin / --force)
 IN_PROGRESS_FILE   = os.path.join(CACHE_DIR, '.optimization_in_progress')
 TRIGGER_LOG        = os.path.join(LOG_DIR, 'auto_optimizer_trigger.log')
 
@@ -110,9 +112,6 @@ def _is_due(schedule: dict) -> tuple[bool, str]:
     multipliers      = {'minutes': 60, 'hours': 3600, 'days': 86400, 'weeks': 604800}
     interval_seconds = value * multipliers.get(unit, 86400)
 
-    if (datetime.now() - last_run).total_seconds() >= interval_seconds:
-        return True, 'interval'
-
     now    = datetime.now()
     dow    = int(schedule.get('day_of_week', 0))
     hour   = int(schedule.get('hour', 3))
@@ -121,7 +120,27 @@ def _is_due(schedule: dict) -> tuple[bool, str]:
         if last_run.date() < now.date():
             return True, 'scheduled'
 
+    if (now - last_run).total_seconds() >= interval_seconds:
+        # Ein Fehlschlag setzt LAST_RUN nicht -> ohne Pause startete der Lauf alle ~2 h neu
+        # (23.-25.12.2026: 18 Abbrueche hintereinander wegen Speichermangel).
+        if _failed_recently():
+            _log(f"SKIP letzter Versuch fehlgeschlagen, naechster nach {RETRY_AFTER_FAIL_H} h")
+            return False, None
+        return True, 'interval'
+
     return False, None
+
+
+def _failed_recently() -> bool:
+    try:
+        return time.time() - os.path.getmtime(LAST_FAIL_FILE) < RETRY_AFTER_FAIL_H * 3600
+    except OSError:
+        return False
+
+
+def _set_failure(rc):
+    with open(LAST_FAIL_FILE, 'w') as f:
+        f.write(f"{datetime.now().isoformat()} rc={rc}")
 
 
 def _scan_configs() -> list[dict]:
@@ -245,6 +264,7 @@ def run_portfolio_optimization(opt_settings: dict, reason: str):
 
     start_perf = time.time()
     success    = False
+    rc         = None
 
     try:
         max_dd  = str(opt_settings.get('constraints', {}).get('max_drawdown_pct', 30))
@@ -269,15 +289,22 @@ def run_portfolio_optimization(opt_settings: dict, reason: str):
 
     if success:
         _set_last_run()
+        if os.path.exists(LAST_FAIL_FILE):
+            os.remove(LAST_FAIL_FILE)
         _log(f"FINISH result=success elapsed_s={elapsed}")
         if send_tg:
             _send_end_telegram(elapsed)
     else:
+        _set_failure(rc)
         _log(f"FINISH result=failed elapsed_s={elapsed}")
+        grund = "vom System beendet, vermutlich Speicher voll" if rc == -9 else f"Fehlercode {rc}"
         if send_tg:
             _send_telegram(
                 f"❌ ltbbot Auto-Portfolio-Optimierung fehlgeschlagen\n"
-                f"Dauer: {_format_elapsed(elapsed)}"
+                f"Dauer: {_format_elapsed(elapsed)}\n"
+                f"Grund: {grund}\n"
+                f"Naechster Versuch: in {RETRY_AFTER_FAIL_H} h oder zum festen Wochentermin. "
+                f"Das bisherige Portfolio laeuft weiter."
             )
 
 
