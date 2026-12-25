@@ -490,10 +490,22 @@ class Exchange:
         Rueckgabe: Liste (symbol, orderId) der stornierten Orders."""
         if not self.markets: return []
         by_id = {m.get('id'): s for s, m in self.markets.items() if m.get('swap')}
-        resp = self.exchange.privateMixGetV2MixOrderOrdersPlanPending(
-            {'productType': 'USDT-FUTURES', 'planType': 'normal_plan'})
+        # Bitget liefert hoechstens 100 Orders je Seite, die neuesten zuerst. Ohne Blaettern blieben genau
+        # die alten Orders unsichtbar (ICP 16.-25.12.2026 bei 162 offenen Orders).
+        orders, nach = {}, None
+        for _ in range(30):
+            params = {'productType': 'USDT-FUTURES', 'planType': 'normal_plan', 'limit': '100'}
+            if nach:
+                params['idLessThan'] = nach
+            data = self.exchange.privateMixGetV2MixOrderOrdersPlanPending(params).get('data') or {}
+            seite = data.get('entrustedList') or []
+            neu = [o for o in seite if o['orderId'] not in orders]
+            orders.update((o['orderId'], o) for o in neu)
+            if len(seite) < 100 or not neu:
+                break
+            nach = data.get('endId') or seite[-1]['orderId']
         cancelled = []
-        for o in (resp.get('data') or {}).get('entrustedList') or []:
+        for o in orders.values():
             sym = by_id.get(o.get('symbol'))
             if o.get('tradeSide') != 'open' or not sym or sym in keep_symbols:
                 continue
